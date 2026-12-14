@@ -1,0 +1,476 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="icon" href="data:," />
+    <title>長野周邊雪場雪況儀表板（分享版）</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: #eaf2f7;
+        --surface: #ffffff;
+        --text: #0c2233;
+        --dim: #527084;
+        --border: #cfdfeb;
+        --accent: #0e7ea8;
+        --on-accent: #ffffff;
+        --stay: #e06f00;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #081826;
+          --surface: #102a3e;
+          --text: #f4f8fb;
+          --dim: #8fb0c4;
+          --border: #1e4258;
+          --accent: #38c6e8;
+          --on-accent: #06222e;
+          --stay: #ff8c1a;
+        }
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--text);
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang TC",
+          "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+        padding-bottom: max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px));
+      }
+      main { max-width: 48rem; margin: 0 auto; padding: 1.25rem 1rem 2.5rem; }
+      button, select { min-height: 2.5rem; font: inherit; }
+      .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+
+      header .lodging { margin: 0; font-size: 0.875rem; color: var(--dim); }
+      header h1 { margin: 0.15rem 0 0; font-size: 1.5rem; line-height: 1.25; }
+      header .sub { margin: 0.25rem 0 0; font-size: 0.875rem; color: var(--dim); }
+      .snapshot {
+        margin-top: 0.75rem; display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0.2rem 0.45rem; max-width: 100%;
+        background: var(--surface); border: 1px solid var(--border); border-radius: 999px;
+        padding: 0.4rem 0.8rem; font-size: 0.8125rem; color: var(--dim);
+      }
+      .snapshot b { color: var(--text); font-weight: 600; }
+      .nowrap { white-space: nowrap; }
+
+      section.card {
+        margin-top: 1rem; background: var(--surface); border-radius: 1rem;
+        padding: 1.25rem; box-shadow: 0 1px 2px rgba(8, 24, 38, 0.08);
+      }
+      .row-between { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; }
+      .verdict-label { margin: 0; font-size: 0.875rem; font-weight: 600; color: var(--accent); }
+      .verdict-name { margin: 0.25rem 0 0; font-size: 1.875rem; font-weight: 700; line-height: 1.2; }
+      .verdict-name .drive { margin-left: 0.5rem; font-size: 1rem; font-weight: 500; color: var(--dim); }
+      .verdict-reason { margin: 0.5rem 0 0; font-size: 0.875rem; line-height: 1.6; color: var(--dim); }
+      .verdict-stats { margin-top: 1rem; display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.5rem; text-align: center; }
+      .stat { background: var(--bg); border-radius: 0.75rem; padding: 0.75rem 0.25rem; }
+      .stat .v { margin: 0; font-size: 1rem; font-weight: 700; }
+      .stat .l { margin: 0.125rem 0 0; font-size: 0.75rem; color: var(--dim); }
+      .verdict-extra { margin: 1rem 0 0; font-size: 0.875rem; color: var(--dim); }
+      .verdict-extra + .verdict-extra { margin-top: 0.375rem; }
+
+      h2 { margin: 0; font-size: 1rem; }
+      .outlook-note { font-size: 0.75rem; color: var(--dim); }
+      .outlook { margin-top: 1rem; display: flex; align-items: flex-end; gap: 0.375rem; }
+      .outlook .day { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 0.25rem; min-width: 0; }
+      .outlook .amt { font-size: 0.6875rem; color: var(--dim); }
+      .outlook .bar { width: 100%; border-radius: 4px 4px 0 0; background: var(--accent); opacity: 0.55; }
+      .outlook .bar.stay { background: var(--stay); opacity: 1; }
+      .outlook .date { font-size: 0.6875rem; color: var(--dim); white-space: nowrap; }
+      .outlook .date.stay { font-weight: 700; color: var(--text); }
+      .outlook .wd { font-size: 0.6875rem; color: var(--dim); }
+
+      .controls { margin-top: 1.5rem; display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+      .filter-btn {
+        border: 0; border-radius: 999px; padding: 0.5rem 1rem; font-size: 0.875rem;
+        font-weight: 500; background: var(--surface); color: var(--dim); cursor: pointer;
+      }
+      .filter-btn[aria-pressed="true"] { background: var(--text); color: var(--bg); }
+      .sort-label { margin-left: auto; display: flex; align-items: center; gap: 0.5rem; font-size: 0.875rem; color: var(--dim); }
+      .sort-label select {
+        border: 0; border-radius: 0.5rem; background: var(--surface); color: var(--text);
+        padding: 0.5rem; font-size: 0.875rem;
+      }
+
+      /* One card per resort, with clear gaps so entries don't run together
+         when scanning on a phone. */
+      .board { margin-top: 1rem; display: flex; flex-direction: column; gap: 0.875rem; }
+      .empty { background: var(--surface); border-radius: 1rem; padding: 1.5rem; text-align: center; font-size: 0.875rem; color: var(--dim); margin: 0; }
+      article.resort {
+        background: var(--surface); border-radius: 1rem;
+        box-shadow: 0 1px 2px rgba(8, 24, 38, 0.08);
+        outline: 1px solid var(--border); outline-offset: -1px;
+      }
+      .resort-head { display: flex; align-items: center; gap: 0.5rem; padding: 1rem 1rem 0; }
+      .resort-toggle {
+        display: flex; align-items: center; gap: 0.5rem; flex: 1; min-width: 0;
+        background: none; border: 0; padding: 0; text-align: left; color: var(--text); cursor: pointer;
+      }
+      .resort-toggle h3 { margin: 0; font-size: 1rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .resort-toggle .area { display: none; font-size: 0.75rem; color: var(--dim); flex-shrink: 0; }
+      @media (min-width: 640px) { .resort-toggle .area { display: inline; } }
+      .chev { font-size: 0.75rem; color: var(--dim); flex-shrink: 0; transition: transform 0.15s; }
+      .chev.open { transform: rotate(180deg); }
+      .maps-link {
+        display: inline-flex; align-items: center; gap: 0.25rem; height: 2.25rem; flex-shrink: 0;
+        white-space: nowrap; border: 1px solid var(--accent); border-radius: 999px;
+        padding: 0 0.625rem; font-size: 0.75rem; font-weight: 600;
+        color: var(--accent); text-decoration: none;
+      }
+      .chip { border-radius: 999px; padding: 0.25rem 0.625rem; font-size: 0.75rem; font-weight: 700; white-space: nowrap; flex-shrink: 0; }
+      .resort-body { padding: 0.75rem 1rem 1rem; cursor: pointer; }
+      .cells { display: grid; grid-template-columns: repeat(5, 1fr); gap: 0.25rem; text-align: center; }
+      .cell { background: var(--bg); border-radius: 0.5rem; padding: 0.375rem 0.125rem; min-width: 0; }
+      .cell .v { margin: 0; font-size: 0.875rem; font-weight: 700; white-space: nowrap; }
+      .cell .v .sub { margin-left: 0.125rem; font-size: 0.6875rem; font-weight: 500; color: var(--dim); }
+      .cell .v.hot { color: var(--stay); }
+      .cell .l { margin: 0; font-size: 0.6875rem; color: var(--dim); }
+      .mini-bars { margin-top: 0.875rem; display: flex; align-items: flex-end; gap: 0.25rem; }
+      .mini-bars .day { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 0.125rem; min-width: 0; }
+      .mini-bars .bar { width: 100%; border-radius: 4px 4px 0 0; background: var(--accent); opacity: 0.5; }
+      .mini-bars .bar.stay { background: var(--stay); opacity: 1; }
+      .mini-bars .date { font-size: 0.625rem; color: var(--dim); white-space: nowrap; }
+      .note { margin: 0.75rem 0 0; font-size: 0.75rem; line-height: 1.6; color: var(--dim); }
+      .detail { border-top: 1px solid var(--border); padding: 0.75rem 1rem 1rem; }
+      .detail table { width: 100%; border-collapse: collapse; table-layout: fixed; text-align: center; font-size: 0.6875rem; }
+      .detail th, .detail td { padding: 0.25rem 0.0625rem; overflow-wrap: anywhere; }
+      .detail th { font-weight: 500; color: var(--dim); }
+      .detail th.stay { font-weight: 700; color: var(--stay); }
+      .detail td.row-label { color: var(--dim); }
+      .detail .meta { margin: 0.5rem 0 0; font-size: 0.75rem; color: var(--dim); }
+      .detail .meta a { color: var(--accent); font-weight: 500; }
+
+      footer { margin-top: 1.25rem; font-size: 0.75rem; line-height: 1.7; color: var(--dim); }
+      footer p { margin: 0; }
+      @media (max-width: 420px) {
+        .cell { padding-left: 0; padding-right: 0; }
+        .cell .v { font-size: 0.8125rem; letter-spacing: -0.02em; }
+        .cell .v .sub { font-size: 0.625rem; }
+        .snapshot { border-radius: 1rem; }
+        .verdict-name { font-size: 1.625rem; }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <p class="lodging">Corduroy · 信濃町，長野</p>
+        <h1>12/24–1/2 周邊雪場雪況</h1>
+        <p class="sub" id="header-sub"></p>
+        <p class="snapshot"><span class="nowrap">資料快照 <b id="snapshot-time"></b>（日本時間）</span><span class="nowrap">· 分享版不會自動更新</span></p>
+      </header>
+
+      <section class="card" aria-label="今日首選" id="verdict"></section>
+
+      <section class="card" aria-label="降雪展望" id="outlook-card">
+        <div class="row-between">
+          <h2>未來 10 天降雪展望</h2>
+          <span class="outlook-note">各雪場平均預報 cm · 橘色＝住宿期間</span>
+        </div>
+        <div class="outlook" id="outlook" role="img"></div>
+      </section>
+
+      <div class="controls" id="controls">
+        <button type="button" class="filter-btn" data-filter="all" aria-label="篩選：全部" aria-pressed="true">全部</button>
+        <button type="button" class="filter-btn" data-filter="open" aria-label="篩選：已開放" aria-pressed="false">已開放</button>
+        <button type="button" class="filter-btn" data-filter="near" aria-label="篩選：35 分鐘內" aria-pressed="false">35 分鐘內</button>
+        <label class="sort-label">排序
+          <select id="sort" aria-label="排序方式">
+            <option value="drive">車程</option>
+            <option value="snow3">未來3天降雪</option>
+            <option value="depth">積雪</option>
+            <option value="temp">氣溫</option>
+          </select>
+        </label>
+      </div>
+
+      <section class="board" aria-label="雪場列表" id="board"></section>
+
+      <footer>
+        <p>降雪與氣溫為 Open-Meteo 預報（非實測）；開業、積雪與纜車狀態來自各雪場公開資訊，點雪場可看來源連結。</p>
+        <p>這是分享用的靜態快照，雪況以快照時間為準，不會自動更新。</p>
+        <p>雪場名稱旁的「地標」開啟 Google Maps 上的雪場地標頁。</p>
+      </footer>
+    </main>
+
+    <script>
+      var DATA = {"updatedAtJst": "2026/12/15 00:30", "resorts": [{"id": "tangram", "nameZh": "Tangram Ski Circus", "nameJa": "タングラムスキーサーカス", "area": "信濃町", "driveMin": 5, "ref": "12/19 開季 · 一日券 ¥7,000 · 與斑尾相連", "locality": "信濃町", "snapshot": {"status": "closed", "snowDepthCm": null, "liftsOpen": null, "liftsTotal": 5, "note": "預計2026年12月19日開幕，目前尚未開放。", "sourceUrl": "https://tenki.jp/season/ski/3/23/15176/information.html", "currentTemp": -2.8, "currentWindKmh": 8, "currentWeatherCode": 73, "days": [{"date": "2026-12-15", "snowfallCm": 0.77, "tempMax": 0.1, "tempMin": -4.1, "weatherCode": 73}, {"date": "2026-12-16", "snowfallCm": 0, "tempMax": 1.2, "tempMin": -4.5, "weatherCode": 1}, {"date": "2026-12-17", "snowfallCm": 0, "tempMax": 2.7, "tempMin": -0.9, "weatherCode": 55}, {"date": "2026-12-18", "snowfallCm": 0, "tempMax": 2.7, "tempMin": -3.2, "weatherCode": 51}, {"date": "2026-12-19", "snowfallCm": 0.91, "tempMax": -1.2, "tempMin": -4.8, "weatherCode": 71}, {"date": "2026-12-20", "snowfallCm": 19.95, "tempMax": -2.9, "tempMin": -5.6, "weatherCode": 75}, {"date": "2026-12-21", "snowfallCm": 4.06, "tempMax": 1, "tempMin": -4.8, "weatherCode": 85}, {"date": "2026-12-22", "snowfallCm": 0.7, "tempMax": 0.3, "tempMin": -5.5, "weatherCode": 71}, {"date": "2026-12-23", "snowfallCm": 0, "tempMax": 3.3, "tempMin": -5.5, "weatherCode": 1}, {"date": "2026-12-24", "snowfallCm": 0, "tempMax": 4.6, "tempMin": -4, "weatherCode": 3}]}}, {"id": "madarao", "nameZh": "斑尾高原", "nameJa": "斑尾高原スキー場", "area": "飯山市", "driveMin": 15, "ref": "Mountain Pass ¥9,000（Tangram 共通）· 粉雪樹林", "locality": "飯山市", "snapshot": {"status": "postponed", "snowDepthCm": null, "liftsOpen": null, "liftsTotal": 10, "note": "原定12月12日開幕，因積雪不足延期且新日期未定。", "sourceUrl": "https://www.madarao.jp/information", "currentTemp": -1.6, "currentWindKmh": 6.9, "currentWeatherCode": 73, "days": [{"date": "2026-12-15", "snowfallCm": 0.63, "tempMax": 1.7, "tempMin": -3.2, "weatherCode": 73}, {"date": "2026-12-16", "snowfallCm": 0, "tempMax": 2.9, "tempMin": -3.8, "weatherCode": 1}, {"date": "2026-12-17", "snowfallCm": 0, "tempMax": 3.9, "tempMin": -1.6, "weatherCode": 55}, {"date": "2026-12-18", "snowfallCm": 0, "tempMax": 3.9, "tempMin": -2, "weatherCode": 51}, {"date": "2026-12-19", "snowfallCm": 0.91, "tempMax": 0, "tempMin": -3.6, "weatherCode": 71}, {"date": "2026-12-20", "snowfallCm": 19.95, "tempMax": -1.7, "tempMin": -4.4, "weatherCode": 75}, {"date": "2026-12-21", "snowfallCm": 4.06, "tempMax": 2.2, "tempMin": -3.6, "weatherCode": 85}, {"date": "2026-12-22", "snowfallCm": 0.7, "tempMax": 1.5, "tempMin": -4.3, "weatherCode": 71}, {"date": "2026-12-23", "snowfallCm": 0, "tempMax": 4.5, "tempMin": -4.3, "weatherCode": 1}, {"date": "2026-12-24", "snowfallCm": 0, "tempMax": 5.8, "tempMin": -2.8, "weatherCode": 3}]}}, {"id": "kurohime", "nameZh": "黑姬高原", "nameJa": "黒姫高原スノーパーク", "area": "信濃町", "driveMin": 25, "ref": "12/24 開季 · 一日券 平日 ¥5,900 / 假日 ¥6,400", "locality": "信濃町", "snapshot": {"status": "closed", "snowDepthCm": 93, "liftsOpen": 0, "liftsTotal": 6, "note": "預計2026年12月24日開幕，目前尚未營業。", "sourceUrl": "https://tenki.jp/lite/season/ski/category/3/23/page-3.html", "currentTemp": 0.5, "currentWindKmh": 9.1, "currentWeatherCode": 3, "days": [{"date": "2026-12-15", "snowfallCm": 0, "tempMax": 2.8, "tempMin": -0.8, "weatherCode": 51}, {"date": "2026-12-16", "snowfallCm": 0, "tempMax": 4.1, "tempMin": -1.7, "weatherCode": 1}, {"date": "2026-12-17", "snowfallCm": 0, "tempMax": 5.8, "tempMin": 2.1, "weatherCode": 61}, {"date": "2026-12-18", "snowfallCm": 0, "tempMax": 10.9, "tempMin": 0.2, "weatherCode": 3}, {"date": "2026-12-19", "snowfallCm": 0.77, "tempMax": 4, "tempMin": -0.9, "weatherCode": 71}, {"date": "2026-12-20", "snowfallCm": 18.83, "tempMax": -0.8, "tempMin": -3.5, "weatherCode": 75}, {"date": "2026-12-21", "snowfallCm": 5.18, "tempMax": 4.4, "tempMin": -3.8, "weatherCode": 85}, {"date": "2026-12-22", "snowfallCm": 0, "tempMax": 4.4, "tempMin": -4.9, "weatherCode": 45}, {"date": "2026-12-23", "snowfallCm": 0, "tempMax": 5, "tempMin": -5.7, "weatherCode": 45}, {"date": "2026-12-24", "snowfallCm": 0, "tempMax": 5.6, "tempMin": -4.5, "weatherCode": 3}]}}, {"id": "suginohara", "nameZh": "妙高杉之原", "nameJa": "妙高杉ノ原スキー場", "area": "妙高市", "driveMin": 30, "ref": "12/19 開季 · 一日券 ¥9,000 · 最長雪道 8.5km", "locality": "妙高市", "snapshot": {"status": "closed", "snowDepthCm": null, "liftsOpen": null, "liftsTotal": 5, "note": "營業期間自2026年12月19日起，目前尚未開幕。", "sourceUrl": "https://tenki.jp/season/ski/category/highway50/18/39/", "currentTemp": -1.7, "currentWindKmh": 8.9, "currentWeatherCode": 71, "days": [{"date": "2026-12-15", "snowfallCm": 0.49, "tempMax": 0.8, "tempMin": -3, "weatherCode": 73}, {"date": "2026-12-16", "snowfallCm": 0, "tempMax": 1.8, "tempMin": -3.7, "weatherCode": 1}, {"date": "2026-12-17", "snowfallCm": 0, "tempMax": 4.3, "tempMin": 0.3, "weatherCode": 61}, {"date": "2026-12-18", "snowfallCm": 0, "tempMax": 3.6, "tempMin": -2.3, "weatherCode": 51}, {"date": "2026-12-19", "snowfallCm": 0.91, "tempMax": -0.3, "tempMin": -3.9, "weatherCode": 71}, {"date": "2026-12-20", "snowfallCm": 19.95, "tempMax": -2, "tempMin": -4.8, "weatherCode": 75}, {"date": "2026-12-21", "snowfallCm": 4.06, "tempMax": 1.9, "tempMin": -4, "weatherCode": 85}, {"date": "2026-12-22", "snowfallCm": 0.7, "tempMax": 1.2, "tempMin": -4.6, "weatherCode": 71}, {"date": "2026-12-23", "snowfallCm": 0, "tempMax": 4.2, "tempMin": -4.6, "weatherCode": 1}, {"date": "2026-12-24", "snowfallCm": 0, "tempMax": 5.5, "tempMin": -3.1, "weatherCode": 3}]}}, {"id": "ikenotaira", "nameZh": "池之平溫泉", "nameJa": "池の平温泉アルペンブリックスキー場", "area": "妙高市", "driveMin": 30, "ref": "12/19 開季 · 妙高一帶", "locality": "妙高市", "snapshot": {"status": "closed", "snowDepthCm": null, "liftsOpen": null, "liftsTotal": 6, "note": "營業期間自2026年12月19日起，目前尚未開幕。", "sourceUrl": "https://tenki.jp/season/ski/category/highway50/18/39/", "currentTemp": 0.8, "currentWindKmh": 6.8, "currentWeatherCode": 53, "days": [{"date": "2026-12-15", "snowfallCm": 0.07, "tempMax": 3.9, "tempMin": -0.6, "weatherCode": 71}, {"date": "2026-12-16", "snowfallCm": 0, "tempMax": 4.7, "tempMin": 0, "weatherCode": 1}, {"date": "2026-12-17", "snowfallCm": 0, "tempMax": 7, "tempMin": 2.8, "weatherCode": 53}, {"date": "2026-12-18", "snowfallCm": 0, "tempMax": 10.9, "tempMin": 1.5, "weatherCode": 53}, {"date": "2026-12-19", "snowfallCm": 0.91, "tempMax": 4.6, "tempMin": 0.7, "weatherCode": 71}, {"date": "2026-12-20", "snowfallCm": 17.71, "tempMax": 1.2, "tempMin": -0.9, "weatherCode": 75}, {"date": "2026-12-21", "snowfallCm": 9.1, "tempMax": 5.2, "tempMin": -0.7, "weatherCode": 86}, {"date": "2026-12-22", "snowfallCm": 0, "tempMax": 5, "tempMin": -4.8, "weatherCode": 51}, {"date": "2026-12-23", "snowfallCm": 0, "tempMax": 6.6, "tempMin": -5, "weatherCode": 45}, {"date": "2026-12-24", "snowfallCm": 0, "tempMax": 7.4, "tempMin": -3.1, "weatherCode": 3}]}}, {"id": "akakura-onsen", "nameZh": "赤倉溫泉", "nameJa": "赤倉温泉スキー場", "area": "妙高市", "driveMin": 35, "ref": "一日券約 ¥7,000 · 滑完泡溫泉", "locality": "妙高市", "snapshot": {"status": "postponed", "snowDepthCm": null, "liftsOpen": null, "liftsTotal": 12, "note": "原定12月12日開幕，因積雪不足延期，待積雪充足後盡快營業。", "sourceUrl": "https://niigata-kankou.or.jp/business/news/detail_118.html", "currentTemp": -0.4, "currentWindKmh": 7.7, "currentWeatherCode": 73, "days": [{"date": "2026-12-15", "snowfallCm": 1.05, "tempMax": 2.3, "tempMin": -1.5, "weatherCode": 73}, {"date": "2026-12-16", "snowfallCm": 0, "tempMax": 3.1, "tempMin": -0.8, "weatherCode": 2}, {"date": "2026-12-17", "snowfallCm": 0, "tempMax": 6.5, "tempMin": 2.3, "weatherCode": 53}, {"date": "2026-12-18", "snowfallCm": 0, "tempMax": 5.1, "tempMin": -0.8, "weatherCode": 51}, {"date": "2026-12-19", "snowfallCm": 0.84, "tempMax": 1.2, "tempMin": -2.4, "weatherCode": 71}, {"date": "2026-12-20", "snowfallCm": 19.95, "tempMax": -0.5, "tempMin": -3.2, "weatherCode": 75}, {"date": "2026-12-21", "snowfallCm": 2.24, "tempMax": 3.4, "tempMin": -2.4, "weatherCode": 73}, {"date": "2026-12-22", "snowfallCm": 0, "tempMax": 2.7, "tempMin": -3.1, "weatherCode": 51}, {"date": "2026-12-23", "snowfallCm": 0, "tempMax": 5.7, "tempMin": -3.1, "weatherCode": 1}, {"date": "2026-12-24", "snowfallCm": 0, "tempMax": 7, "tempMin": -1.6, "weatherCode": 3}]}}, {"id": "akakura-kanko", "nameZh": "赤倉觀光", "nameJa": "赤倉観光リゾートスキー場", "area": "妙高市", "driveMin": 35, "ref": "與赤倉溫泉相鄰 · 妙高高原", "locality": "妙高市", "snapshot": {"status": "closed", "snowDepthCm": null, "liftsOpen": null, "liftsTotal": 6, "note": "營業期間自2026年12月19日起，目前尚未開幕。", "sourceUrl": "https://tenki.jp/season/ski/category/highway50/18/39/", "currentTemp": 0.3, "currentWindKmh": 7.7, "currentWeatherCode": 51, "days": [{"date": "2026-12-15", "snowfallCm": 0.42, "tempMax": 3, "tempMin": -0.8, "weatherCode": 73}, {"date": "2026-12-16", "snowfallCm": 0, "tempMax": 3.8, "tempMin": -0.1, "weatherCode": 2}, {"date": "2026-12-17", "snowfallCm": 0, "tempMax": 7.2, "tempMin": 3, "weatherCode": 55}, {"date": "2026-12-18", "snowfallCm": 0, "tempMax": 6.7, "tempMin": 0.5, "weatherCode": 51}, {"date": "2026-12-19", "snowfallCm": 2.31, "tempMax": 2.7, "tempMin": -0.1, "weatherCode": 73}, {"date": "2026-12-20", "snowfallCm": 16.31, "tempMax": 0.4, "tempMin": -1, "weatherCode": 75}, {"date": "2026-12-21", "snowfallCm": 4.9, "tempMax": 3.6, "tempMin": -1, "weatherCode": 85}, {"date": "2026-12-22", "snowfallCm": 0, "tempMax": 3.5, "tempMin": -3.7, "weatherCode": 53}, {"date": "2026-12-23", "snowfallCm": 0, "tempMax": 6.9, "tempMin": -3.7, "weatherCode": 45}, {"date": "2026-12-24", "snowfallCm": 0, "tempMax": 8.2, "tempMin": -2.1, "weatherCode": 3}]}}, {"id": "togakushi", "nameZh": "戶隱", "nameJa": "戸隠スキー場", "area": "長野市", "driveMin": 40, "ref": "戶隱神社一帶", "locality": "長野市", "snapshot": {"status": "postponed", "snowDepthCm": null, "liftsOpen": null, "liftsTotal": 7, "note": "原定12月12日開幕，因幾乎無積雪延期一週，目標12月19日開幕。", "sourceUrl": "https://www.fnn.jp/articles/-/1171123", "currentTemp": -2.7, "currentWindKmh": 4.7, "currentWeatherCode": 3, "days": [{"date": "2026-12-15", "snowfallCm": 0, "tempMax": -0.1, "tempMin": -4.9, "weatherCode": 3}, {"date": "2026-12-16", "snowfallCm": 0, "tempMax": 1, "tempMin": -5.1, "weatherCode": 2}, {"date": "2026-12-17", "snowfallCm": 0.56, "tempMax": 5.3, "tempMin": -4.1, "weatherCode": 73}, {"date": "2026-12-18", "snowfallCm": 0, "tempMax": 5.2, "tempMin": -1.8, "weatherCode": 51}, {"date": "2026-12-19", "snowfallCm": 0.35, "tempMax": 2.1, "tempMin": -3.6, "weatherCode": 71}, {"date": "2026-12-20", "snowfallCm": 19.53, "tempMax": -3.6, "tempMin": -6.5, "weatherCode": 75}, {"date": "2026-12-21", "snowfallCm": 3.08, "tempMax": 2.3, "tempMin": -6.1, "weatherCode": 85}, {"date": "2026-12-22", "snowfallCm": 0, "tempMax": 0.6, "tempMin": -8, "weatherCode": 45}, {"date": "2026-12-23", "snowfallCm": 0, "tempMax": 1.5, "tempMin": -8.2, "weatherCode": 45}, {"date": "2026-12-24", "snowfallCm": 0, "tempMax": 3, "tempMin": -5.5, "weatherCode": 3}]}}, {"id": "ryuoo", "nameZh": "竜王", "nameJa": "竜王スキーパーク", "area": "山之內町", "driveMin": 45, "ref": "山頂雲海有名", "locality": "山ノ内町", "snapshot": {"status": "open", "snowDepthCm": null, "liftsOpen": null, "liftsTotal": 9, "note": "本季營業期間自2026年12月5日起，目前可滑雪。", "sourceUrl": "https://tenki.jp/lite/season/ski/category/3/23/48/sliding/", "currentTemp": -0.8, "currentWindKmh": 7.4, "currentWeatherCode": 2, "days": [{"date": "2026-12-15", "snowfallCm": 0, "tempMax": 2.6, "tempMin": -1.7, "weatherCode": 2}, {"date": "2026-12-16", "snowfallCm": 0, "tempMax": 4.1, "tempMin": -2.2, "weatherCode": 1}, {"date": "2026-12-17", "snowfallCm": 0, "tempMax": 6.8, "tempMin": -0.7, "weatherCode": 61}, {"date": "2026-12-18", "snowfallCm": 0, "tempMax": 7.8, "tempMin": 1, "weatherCode": 51}, {"date": "2026-12-19", "snowfallCm": 1.96, "tempMax": 3.1, "tempMin": -1.2, "weatherCode": 73}, {"date": "2026-12-20", "snowfallCm": 15.33, "tempMax": -0.1, "tempMin": -2.8, "weatherCode": 75}, {"date": "2026-12-21", "snowfallCm": 1.82, "tempMax": 3.7, "tempMin": -1.4, "weatherCode": 73}, {"date": "2026-12-22", "snowfallCm": 0.84, "tempMax": 1.9, "tempMin": -6.7, "weatherCode": 71}, {"date": "2026-12-23", "snowfallCm": 0, "tempMax": 4.7, "tempMin": -6.7, "weatherCode": 1}, {"date": "2026-12-24", "snowfallCm": 0, "tempMax": 6.7, "tempMin": -5.6, "weatherCode": 3}]}}, {"id": "shiga", "nameZh": "志賀高原", "nameJa": "志賀高原スキー場", "area": "山之內町", "driveMin": 70, "ref": "海拔高 · 規模大", "locality": "山ノ内町", "snapshot": {"status": "partial", "snowDepthCm": 3, "liftsOpen": 3, "liftsTotal": 49, "note": "目前僅部分區域有限度營運，49條纜車中僅3條開放。", "sourceUrl": "https://www.snowsure.ai/resorts/shiga-kogen", "currentTemp": -5.3, "currentWindKmh": 7.1, "currentWeatherCode": 3, "days": [{"date": "2026-12-15", "snowfallCm": 0, "tempMax": -2.5, "tempMin": -7.3, "weatherCode": 3}, {"date": "2026-12-16", "snowfallCm": 0, "tempMax": -0.8, "tempMin": -6.5, "weatherCode": 1}, {"date": "2026-12-17", "snowfallCm": 0.37, "tempMax": 3.4, "tempMin": -4.5, "weatherCode": 80}, {"date": "2026-12-18", "snowfallCm": 0, "tempMax": 2, "tempMin": -5, "weatherCode": 45}, {"date": "2026-12-19", "snowfallCm": 0.49, "tempMax": -1.4, "tempMin": -5.8, "weatherCode": 71}, {"date": "2026-12-20", "snowfallCm": 17.43, "tempMax": -2.7, "tempMin": -7.5, "weatherCode": 75}, {"date": "2026-12-21", "snowfallCm": 1.4, "tempMax": 2.4, "tempMin": -8.1, "weatherCode": 73}, {"date": "2026-12-22", "snowfallCm": 0, "tempMax": -1.8, "tempMin": -10.6, "weatherCode": 51}, {"date": "2026-12-23", "snowfallCm": 0, "tempMax": 1.3, "tempMin": -9.9, "weatherCode": 1}, {"date": "2026-12-24", "snowfallCm": 0, "tempMax": 3.4, "tempMin": -8.1, "weatherCode": 3}]}}, {"id": "nozawa", "nameZh": "野澤溫泉", "nameJa": "野沢温泉スキー場", "area": "野澤溫泉村", "driveMin": 90, "ref": "最遠但值得排一天 · 溫泉街", "locality": "野沢温泉村", "snapshot": {"status": "closed", "snowDepthCm": null, "liftsOpen": null, "liftsTotal": null, "note": "12月2日曾開放一條雪道，後因天氣轉暖關閉滑雪場，12月12日起僅運行觀光纜車。", "sourceUrl": "https://powder.zone/nozawa-onsen-snow-report.html", "currentTemp": 0.8, "currentWindKmh": 9.6, "currentWeatherCode": 3, "days": [{"date": "2026-12-15", "snowfallCm": 0, "tempMax": 4.2, "tempMin": -0.1, "weatherCode": 3}, {"date": "2026-12-16", "snowfallCm": 0, "tempMax": 5.7, "tempMin": -1.1, "weatherCode": 1}, {"date": "2026-12-17", "snowfallCm": 0, "tempMax": 7.4, "tempMin": 1.7, "weatherCode": 61}, {"date": "2026-12-18", "snowfallCm": 0, "tempMax": 8.5, "tempMin": 2.5, "weatherCode": 51}, {"date": "2026-12-19", "snowfallCm": 0, "tempMax": 4.3, "tempMin": 0.7, "weatherCode": 53}, {"date": "2026-12-20", "snowfallCm": 7.98, "tempMax": 1, "tempMin": -0.5, "weatherCode": 75}, {"date": "2026-12-21", "snowfallCm": 0, "tempMax": 4.3, "tempMin": -0.1, "weatherCode": 53}, {"date": "2026-12-22", "snowfallCm": 0, "tempMax": 3.3, "tempMin": -4.8, "weatherCode": 53}, {"date": "2026-12-23", "snowfallCm": 0, "tempMax": 7.6, "tempMin": -4.8, "weatherCode": 0}, {"date": "2026-12-24", "snowfallCm": 0, "tempMax": 9.2, "tempMin": -4, "weatherCode": 3}]}}]};
+      var resorts = DATA.resorts;
+
+      var STATUS_META = {
+        open: { label: "營業中", color: "#0a7a43", bg: "rgba(46,204,113,.18)" },
+        partial: { label: "部分開放", color: "#9a6a00", bg: "rgba(255,176,32,.22)" },
+        postponed: { label: "開季延期", color: "#c0392b", bg: "rgba(255,90,90,.18)" },
+        closed: { label: "尚未開季", color: "#527084", bg: "rgba(143,176,196,.22)" },
+        unknown: { label: "待確認", color: "#527084", bg: "rgba(143,176,196,.15)" }
+      };
+      var STAY_START = "2026-12-24", STAY_END = "2027-01-02";
+      function inStay(d) { return d >= STAY_START && d <= STAY_END; }
+      function esc(s) {
+        return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
+          return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+        });
+      }
+      function fmt(n, digits) {
+        if (n == null || isNaN(n)) return "—";
+        return n.toFixed(digits || 0);
+      }
+      function snowfallNext(s, days) {
+        if (!s || !s.days.length) return null;
+        var vals = s.days.slice(0, days).map(function (d) { return d.snowfallCm; });
+        if (vals.every(function (v) { return v == null; })) return null;
+        return vals.reduce(function (sum, v) { return sum + (v || 0); }, 0);
+      }
+      function score(r) {
+        var s = r.snapshot;
+        if (!s) return -r.driveMin;
+        var pts = s.status === "open" ? 100 : s.status === "partial" ? 60 : s.status === "unknown" ? 10 : -50;
+        var snow3 = snowfallNext(s, 3) || 0;
+        var depth = Math.min(s.snowDepthCm || 0, 200) / 10;
+        return pts + snow3 * 1.5 + depth - r.driveMin * 0.35;
+      }
+      function weatherLabel(code) {
+        if (code == null) return "";
+        if (code === 0) return "晴";
+        if (code <= 2) return "多雲";
+        if (code === 3) return "陰";
+        if (code === 45 || code === 48) return "霧";
+        if (code >= 51 && code <= 57) return "毛毛雨";
+        if (code >= 61 && code <= 67) return "雨";
+        if (code >= 71 && code <= 77) return "雪";
+        if (code >= 80 && code <= 82) return "陣雨";
+        if (code === 85 || code === 86) return "陣雪";
+        if (code >= 95) return "雷雨";
+        return "";
+      }
+      function shortDate(date) {
+        var p = date.split("-");
+        return Number(p[1]) + "/" + Number(p[2]);
+      }
+      function weekday(date) {
+        var dt = new Date(date + "T12:00:00+09:00");
+        return ["日", "一", "二", "三", "四", "五", "六"][dt.getUTCDay()] || "";
+      }
+      function mapsUrl(r) {
+        return "https://www.google.com/maps/search/?api=1&query=" +
+          encodeURIComponent(r.nameJa + ", " + r.locality);
+      }
+      function mapsLink(r) {
+        return '<a class="maps-link" href="' + esc(mapsUrl(r)) + '" target="_blank" rel="noopener noreferrer" aria-label="' +
+          esc(r.nameZh) + ' Google Maps 地標">' +
+          '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">' +
+          '<path d="M12 21s-7-5.5-7-11a7 7 0 1 1 14 0c0 5.5-7 11-7 11z"/><circle cx="12" cy="10" r="2.6"/></svg>地標</a>';
+      }
+      function statusChip(r) {
+        var meta = STATUS_META[(r.snapshot && r.snapshot.status) || "unknown"];
+        return '<span class="chip" style="color:' + meta.color + ";background:" + meta.bg + '">' + meta.label + "</span>";
+      }
+      function verdictReason(r) {
+        var s = r.snapshot;
+        if (!s) return r.ref;
+        var parts = [];
+        if (s.status === "open") parts.push("已營業");
+        else if (s.status === "partial") parts.push("部分雪道／纜車開放");
+        else if (s.status === "postponed") parts.push("開季延期中");
+        else if (s.status === "closed") parts.push("尚未開季");
+        var snow3 = snowfallNext(s, 3);
+        if (snow3 != null && snow3 >= 5) parts.push("未來 3 天預報降雪約 " + snow3.toFixed(0) + " cm");
+        if (s.snowDepthCm != null) parts.push("積雪 " + s.snowDepthCm + " cm");
+        if (s.note) parts.push(s.note);
+        return parts.join(" · ") || r.ref;
+      }
+
+      var ranked = resorts.slice().sort(function (a, b) { return score(b) - score(a); });
+      var openRanked = ranked.filter(function (r) {
+        return r.snapshot && (r.snapshot.status === "open" || r.snapshot.status === "partial");
+      });
+      var topResort = openRanked[0] || ranked[0];
+      var runners = openRanked.slice(1, 3);
+      var upcoming = ranked.filter(function (r) {
+        return r.snapshot && (r.snapshot.status === "closed" || r.snapshot.status === "postponed");
+      }).slice(0, 3);
+      var openCount = openRanked.length;
+
+      document.getElementById("header-sub").textContent =
+        resorts.length + " 個雪場 · 已開放 " + openCount + " 個 · 車程自住宿起算";
+      document.getElementById("snapshot-time").textContent = DATA.updatedAtJst;
+
+      // Verdict
+      var ts = topResort.snapshot;
+      var verdictHtml =
+        '<div class="row-between"><p class="verdict-label">' +
+        (openRanked.length > 0 ? "今日首選" : "住宿期間候選") + '</p>' +
+        '<div style="display:flex;align-items:center;gap:.5rem">' + mapsLink(topResort) + statusChip(topResort) + "</div></div>" +
+        '<p class="verdict-name">' + esc(topResort.nameZh) +
+        '<span class="drive">車程約 ' + topResort.driveMin + " 分鐘</span></p>" +
+        '<p class="verdict-reason">' + esc(verdictReason(topResort)) + "</p>" +
+        '<div class="verdict-stats">' +
+        stat("積雪", fmt(ts && ts.snowDepthCm) + " cm") +
+        stat("纜車", ts && ts.liftsOpen != null
+          ? ts.liftsOpen + (ts.liftsTotal != null ? "/" + ts.liftsTotal : "") + " 座" : "—") +
+        stat("現在氣溫", fmt(ts && ts.currentTemp, 1) + "°C") +
+        stat("未來3天降雪", fmt(snowfallNext(ts, 3), 1) + " cm") +
+        "</div>";
+      if (runners.length) {
+        verdictHtml += '<p class="verdict-extra">次選（已開放）：' +
+          runners.map(function (r) { return esc(r.nameZh) + "（" + r.driveMin + " 分）"; }).join(" · ") + "</p>";
+      }
+      if (upcoming.length) {
+        verdictHtml += '<p class="verdict-extra">即將開季／延期中：' +
+          upcoming.map(function (r) {
+            return esc(r.nameZh) + "（" + STATUS_META[r.snapshot.status].label + "）";
+          }).join(" · ") + "</p>";
+      }
+      document.getElementById("verdict").innerHTML = verdictHtml;
+      function stat(label, value) {
+        return '<div class="stat"><p class="v mono">' + esc(value) + '</p><p class="l">' + label + "</p></div>";
+      }
+
+      // Outlook: average forecast snowfall across resorts per day
+      var byDate = {};
+      resorts.forEach(function (r) {
+        (r.snapshot ? r.snapshot.days : []).forEach(function (d) {
+          if (d.snowfallCm == null) return;
+          (byDate[d.date] = byDate[d.date] || []).push(d.snowfallCm);
+        });
+      });
+      var outlook = Object.keys(byDate).sort().map(function (date) {
+        var vals = byDate[date];
+        return { date: date, avg: vals.reduce(function (s, v) { return s + v; }, 0) / vals.length };
+      });
+      var outlookMax = Math.max.apply(null, [5].concat(outlook.map(function (o) { return o.avg; })));
+      var outlookEl = document.getElementById("outlook");
+      outlookEl.setAttribute("aria-label", outlook.map(function (o) {
+        return shortDate(o.date) + " " + o.avg.toFixed(1) + "公分";
+      }).join("、"));
+      outlookEl.innerHTML = outlook.map(function (o) {
+        var stay = inStay(o.date);
+        return '<div class="day"><span class="amt mono">' +
+          (o.avg >= 1 ? o.avg.toFixed(0) : o.avg.toFixed(1)) + "</span>" +
+          '<div class="bar' + (stay ? " stay" : "") + '" style="height:' +
+          Math.max(3, (o.avg / outlookMax) * 72) + 'px"></div>' +
+          '<span class="date' + (stay ? " stay" : "") + '">' + shortDate(o.date) + "</span>" +
+          '<span class="wd">週' + weekday(o.date) + "</span></div>";
+      }).join("");
+
+      // Board with filter + sort + expand
+      var filter = "all", sortKey = "drive", expandedId = null;
+      var board = document.getElementById("board");
+
+      function cell(label, value, sub, hot) {
+        return '<div class="cell"><p class="v' + (hot ? " hot" : "") + '">' + esc(value) +
+          (sub ? '<span class="sub">' + esc(sub) + "</span>" : "") +
+          '</p><p class="l">' + label + "</p></div>";
+      }
+      function resortCard(r) {
+        var s = r.snapshot;
+        var snow3 = snowfallNext(s, 3);
+        var days7 = (s ? s.days : []).slice(0, 7);
+        var maxSnow = Math.max.apply(null, [5].concat(days7.map(function (d) { return d.snowfallCm || 0; })));
+        var expanded = expandedId === r.id;
+        var html = '<article class="resort"><div class="resort-head">' +
+          '<button type="button" class="resort-toggle" data-toggle="' + esc(r.id) +
+          '" aria-label="' + esc(r.nameZh) + ' 詳細雪況" aria-expanded="' + expanded + '">' +
+          "<h3>" + esc(r.nameZh) + '</h3><span class="area">' + esc(r.area) + "</span>" +
+          '<span class="chev' + (expanded ? " open" : "") + '" aria-hidden="true">▾</span></button>' +
+          mapsLink(r) + statusChip(r) + "</div>" +
+          '<div class="resort-body" data-toggle="' + esc(r.id) + '">' +
+          '<div class="cells mono">' +
+          cell("車程", r.driveMin + "分") +
+          cell("積雪", s && s.snowDepthCm != null ? s.snowDepthCm + "cm" : "—") +
+          cell("纜車", s && s.liftsOpen != null
+            ? s.liftsOpen + (s.liftsTotal != null ? "/" + s.liftsTotal : "") : "—") +
+          cell("氣溫", s && s.currentTemp != null ? s.currentTemp.toFixed(1) + "°" : "—",
+            weatherLabel(s ? s.currentWeatherCode : null)) +
+          cell("3天降雪", snow3 != null ? snow3.toFixed(1) + "cm" : "—", null,
+            snow3 != null && snow3 >= 10) +
+          "</div>";
+        if (days7.length) {
+          html += '<div class="mini-bars" aria-hidden="true">' + days7.map(function (d) {
+            return '<div class="day"><div class="bar' + (inStay(d.date) ? " stay" : "") +
+              '" style="height:' + Math.max(2, ((d.snowfallCm || 0) / maxSnow) * 26) + 'px"></div>' +
+              '<span class="date">' + shortDate(d.date) + "</span></div>";
+          }).join("") + "</div>";
+        }
+        var note = s && s.note ? s.note : r.ref;
+        if (note) {
+          html += '<p class="note">' + esc(note) +
+            (s && s.note && r.ref ? " · " + esc(r.ref) : "") + "</p>";
+        }
+        html += "</div>";
+        if (expanded && s) {
+          var d7 = s.days.slice(0, 7);
+          html += '<div class="detail"><table><thead><tr><th>日期</th>' +
+            d7.map(function (d) {
+              return '<th class="' + (inStay(d.date) ? "stay" : "") + '">' +
+                shortDate(d.date) + " 週" + weekday(d.date) + "</th>";
+            }).join("") + '</tr></thead><tbody class="mono">' +
+            '<tr><td class="row-label">降雪預報</td>' +
+            d7.map(function (d) { return "<td>" + fmt(d.snowfallCm, 1) + " cm</td>"; }).join("") + "</tr>" +
+            '<tr><td class="row-label">氣溫</td>' +
+            d7.map(function (d) { return "<td>" + fmt(d.tempMin) + "°～" + fmt(d.tempMax) + "°</td>"; }).join("") + "</tr>" +
+            '<tr><td class="row-label">天氣</td>' +
+            d7.map(function (d) { return "<td>" + esc(weatherLabel(d.weatherCode) || "—") + "</td>"; }).join("") + "</tr>" +
+            "</tbody></table>" +
+            '<p class="meta">' + esc(r.nameJa) +
+            (s.currentWindKmh != null ? " · 現在風速 " + s.currentWindKmh.toFixed(0) + " km/h" : "") +
+            (s.sourceUrl
+              ? ' · <a href="' + esc(s.sourceUrl) + '" target="_blank" rel="noreferrer" aria-label="' +
+                esc(r.nameZh) + ' 雪況來源">雪況來源</a>'
+              : "") +
+            "</p></div>";
+        }
+        return html + "</article>";
+      }
+      function renderBoard() {
+        var visible = resorts.filter(function (r) {
+          if (filter === "open")
+            return r.snapshot && (r.snapshot.status === "open" || r.snapshot.status === "partial");
+          if (filter === "near") return r.driveMin <= 35;
+          return true;
+        });
+        var by = {
+          drive: function (a, b) { return a.driveMin - b.driveMin; },
+          snow3: function (a, b) {
+            return (snowfallNext(b.snapshot, 3) == null ? -1 : snowfallNext(b.snapshot, 3)) -
+                   (snowfallNext(a.snapshot, 3) == null ? -1 : snowfallNext(a.snapshot, 3));
+          },
+          depth: function (a, b) {
+            return ((b.snapshot && b.snapshot.snowDepthCm) == null ? -1 : b.snapshot.snowDepthCm) -
+                   ((a.snapshot && a.snapshot.snowDepthCm) == null ? -1 : a.snapshot.snowDepthCm);
+          },
+          temp: function (a, b) {
+            return ((a.snapshot && a.snapshot.currentTemp) == null ? 99 : a.snapshot.currentTemp) -
+                   ((b.snapshot && b.snapshot.currentTemp) == null ? 99 : b.snapshot.currentTemp);
+          }
+        };
+        visible.sort(by[sortKey]);
+        board.innerHTML = visible.length
+          ? visible.map(resortCard).join("")
+          : '<p class="empty">目前沒有符合的雪場——可能還沒開季，換個篩選看看。</p>';
+      }
+      board.addEventListener("click", function (e) {
+        var t = e.target.closest("[data-toggle]");
+        if (!t || e.target.closest("a")) return;
+        var id = t.getAttribute("data-toggle");
+        expandedId = expandedId === id ? null : id;
+        renderBoard();
+      });
+      document.getElementById("controls").addEventListener("click", function (e) {
+        var btn = e.target.closest(".filter-btn");
+        if (!btn) return;
+        filter = btn.getAttribute("data-filter");
+        document.querySelectorAll(".filter-btn").forEach(function (b) {
+          b.setAttribute("aria-pressed", String(b === btn));
+        });
+        renderBoard();
+      });
+      document.getElementById("sort").addEventListener("change", function (e) {
+        sortKey = e.target.value;
+        renderBoard();
+      });
+      renderBoard();
+    </script>
+  </body>
+</html>
